@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Relay Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .connected { background-color: #d4edda; color: #155724; }
+        .disconnected { background-color: #f8d7da; color: #721c24; }
+        .connecting { background-color: #fff3cd; color: #856404; }
+        input[type="text"] {
+            width: 70%;
+            padding: 10px;
+            margin: 10px 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .connect { background-color: #28a745; color: white; }
+        .disconnect { background-color: #dc3545; color: white; }
+        .send { background-color: #007bff; color: white; }
+        #messages {
+            height: 300px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            background-color: #fafafa;
+            font-family: monospace;
+            white-space: pre-wrap;
+        }
+        .message {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid #007bff;
+            background-color: #e7f3ff;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background-color: #ffe7e7;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>WebSocket Relay Test</h1>
+        <p>This page tests WebSocket connections through the relay system.</p>
+        
+        <div id="status" class="status disconnected">Disconnected</div>
+        
+        <div>
+            <input type="text" id="wsUrl" placeholder="ws://localhost:10005/ws" value="ws://localhost:10005/ws">
+            <button id="connectBtn" class="connect" onclick="connect()">Connect</button>
+            <button id="disconnectBtn" class="disconnect" onclick="disconnect()" disabled>Disconnect</button>
+        </div>
+        
+        <div>
+            <input type="text" id="messageInput" placeholder="Enter message to send" disabled>
+            <button id="sendBtn" class="send" onclick="sendMessage()" disabled>Send</button>
+        </div>
+        
+        <h3>Messages:</h3>
+        <div id="messages"></div>
+        
+        <div>
+            <button onclick="sendPing()">Send Ping</button>
+            <button onclick="sendEcho()">Send Echo Test</button>
+            <button onclick="clearMessages()">Clear Messages</button>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let messageCount = 0;
+
+        function updateStatus(message, className) {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${className}`;
+        }
+
+        function addMessage(message, isError = false) {
+            const messages = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.className = isError ? 'message error' : 'message';
+            div.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            messages.appendChild(div);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function connect() {
+            const url = document.getElementById('wsUrl').value;
+            
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                addMessage('Already connected', true);
+                return;
+            }
+            
+            updateStatus('Connecting...', 'connecting');
+            addMessage(`Connecting to ${url}`);
+            
+            ws = new WebSocket(url);
+            
+            ws.onopen = function(event) {
+                updateStatus('Connected', 'connected');
+                addMessage('WebSocket connection opened');
+                
+                document.getElementById('connectBtn').disabled = true;
+                document.getElementById('disconnectBtn').disabled = false;
+                document.getElementById('messageInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+            };
+            
+            ws.onmessage = function(event) {
+                addMessage(`Received: ${event.data}`);
+            };
+            
+            ws.onclose = function(event) {
+                updateStatus('Disconnected', 'disconnected');
+                addMessage(`Connection closed (Code: ${event.code}, Reason: ${event.reason})`);
+                
+                document.getElementById('connectBtn').disabled = false;
+                document.getElementById('disconnectBtn').disabled = true;
+                document.getElementById('messageInput').disabled = true;
+                document.getElementById('sendBtn').disabled = true;
+            };
+            
+            ws.onerror = function(event) {
+                addMessage(`WebSocket error occurred`, true);
+                updateStatus('Error', 'disconnected');
+            };
+        }
+
+        function disconnect() {
+            if (ws) {
+                ws.close();
+                ws = null;
+            }
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            
+            if (!message) {
+                addMessage('Please enter a message', true);
+                return;
+            }
+            
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                addMessage('Not connected', true);
+                return;
+            }
+            
+            try {
+                ws.send(message);
+                addMessage(`Sent: ${message}`);
+                input.value = '';
+                messageCount++;
+            } catch (error) {
+                addMessage(`Failed to send: ${error.message}`, true);
+            }
+        }
+
+        function sendPing() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                addMessage('Not connected', true);
+                return;
+            }
+            
+            const pingMessage = `ping-${Date.now()}`;
+            ws.send(pingMessage);
+            addMessage(`Sent ping: ${pingMessage}`);
+        }
+
+        function sendEcho() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                addMessage('Not connected', true);
+                return;
+            }
+            
+            const echoMessage = `echo-test-${messageCount + 1}`;
+            ws.send(echoMessage);
+            addMessage(`Sent echo: ${echoMessage}`);
+        }
+
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+            messageCount = 0;
+        }
+
+        // Handle Enter key in message input
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // Auto-scroll messages
+        const messagesDiv = document.getElementById('messages');
+        const observer = new MutationObserver(() => {
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        });
+        observer.observe(messagesDiv, { childList: true });
+    </script>
+</body>
+</html>
